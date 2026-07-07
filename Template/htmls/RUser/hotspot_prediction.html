@@ -1,0 +1,272 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Accident Hotspot Prediction - India</title>
+<link rel="stylesheet" href="{% static 'css/style.css' %}">
+<script src="{% static 'js/hotspot.js' %}"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+/* Small styling for dropdown */
+.state-select{
+    margin:15px;
+}
+.state-select select{
+    padding:8px;
+    width:200px;
+}
+.prediction-box{
+    margin-top:10px;
+    padding:10px;
+    border-radius:8px;
+}
+.low{background:#c8f7c5;}
+.medium{background:#fff3cd;}
+.high{background:#f8d7da;}
+.critical{background:#ff4d4d;color:white;}
+</style>
+
+</head>
+<body>
+<div class="container">
+
+    {% if result %}
+        <div style="text-align:center; margin:20px; padding:15px; background:#f2f2f2; border-radius:10px;">
+            <h2>Accident Prediction Result</h2>
+            <h3>Severity: {{ result }}</h3>
+            <h4>Confidence: {{ confidence }} %</h4>
+        </div>
+    {% endif %}
+
+<!-- 🔽 STATE DROPDOWN ADDED -->
+<div class="state-select">
+    <label>Select State: </label>
+    <select id="stateDropdown" onchange="predictSeverity()">
+        <option value="">-- Select State --</option>
+
+        <!-- South -->
+        <option>Tamil Nadu</option>
+        <option>Kerala</option>
+        <option>Karnataka</option>
+        <option>Andhra Pradesh</option>
+        <option>Telangana</option>
+
+        <!-- North -->
+        <option>Delhi</option>
+        <option>Uttar Pradesh</option>
+        <option>Uttarakhand</option>
+        <option>Haryana</option>
+        <option>Punjab</option>
+        <option>Himachal Pradesh</option>
+
+        <!-- West -->
+        <option>Maharashtra</option>
+        <option>Gujarat</option>
+        <option>Rajasthan</option>
+        <option>Goa</option>
+
+        <!-- Central -->
+        <option>Madhya Pradesh</option>
+        <option>Chhattisgarh</option>
+
+        <!-- East -->
+        <option>West Bengal</option>
+        <option>Odisha</option>
+        <option>Bihar</option>
+        <option>Jharkhand</option>
+
+        <!-- North East -->
+        <option>Assam</option>
+        <option>Arunachal Pradesh</option>
+        <option>Meghalaya</option>
+        <option>Manipur</option>
+        <option>Mizoram</option>
+        <option>Nagaland</option>
+        <option>Tripura</option>
+        <option>Sikkim</option>
+
+    </select>
+</div>
+
+<div class="top-bar">
+<div class="card"><h3>Total Hotspots</h3><p>10</p></div>
+<div class="card"><h3>Critical Zones</h3><p>1</p></div>
+<div class="card"><h3>Total Incidents</h3><p>691</p></div>
+<div class="card"><h3>Fatal Accidents</h3><p>47</p></div>
+</div>
+
+<div class="row">
+
+<div class="map-card">
+<h3>Hotspot Map</h3>
+<div id="map" style="height:400px;"></div>
+</div>
+
+<div class="side-card">
+<h3 id="riskTitle">Select a State</h3>
+<h2 id="locationName">---</h2>
+
+<div class="score-box">
+<div><span>Risk Score</span><p id="riskScore">-</p></div>
+<div><span>Severity Index</span><p id="severityIndex">-</p></div>
+</div>
+
+<!-- 🧠 AI Prediction Output -->
+<div id="predictionBox" class="prediction-box" style="display:none;"></div>
+
+</div>
+
+</div>
+
+<div class="bottom-row">
+
+<div class="stats-card">
+<h3>Accident Statistics</h3>
+<div class="stats">
+<div><span>Total Accidents</span><p id="totalAccidents">-</p></div>
+<div><span>Fatal Accidents</span><p class="fatal" id="fatalAccidents">-</p></div>
+</div>
+</div>
+
+<div class="recommend-card">
+<h3>Safety Recommendations</h3>
+<ul id="recommendations">
+<li>Select a state to view recommendations</li>
+</ul>
+</div>
+
+</div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+/* 🗺 Initialize India Map */
+var map = L.map('map').setView([22.9734, 78.6569], 5);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap'
+}).addTo(map);
+
+/* 🧠 Sample State Data (Simulated ML Output) */
+var stateData = {
+
+    "Tamil Nadu": {lat:13.0827, lon:80.2707, traffic:600, weather:2, speed:70, previous:20},
+    "Kerala": {lat:10.8505, lon:76.2711, traffic:500, weather:3, speed:65, previous:15},
+    "Karnataka": {lat:12.9716, lon:77.5946, traffic:750, weather:2, speed:70, previous:28},
+    "Andhra Pradesh": {lat:15.9129, lon:79.7400, traffic:550, weather:2, speed:68, previous:18},
+    "Telangana": {lat:17.3850, lon:78.4867, traffic:650, weather:1, speed:65, previous:18},
+
+    "Delhi": {lat:28.6139, lon:77.2090, traffic:900, weather:3, speed:75, previous:35},
+    "Uttar Pradesh": {lat:26.8467, lon:80.9462, traffic:850, weather:2, speed:75, previous:40},
+    "Uttarakhand": {lat:30.0668, lon:79.0193, traffic:400, weather:2, speed:60, previous:10},
+    "Haryana": {lat:29.0588, lon:76.0856, traffic:600, weather:1, speed:70, previous:16},
+    "Punjab": {lat:30.7333, lon:76.7794, traffic:580, weather:1, speed:68, previous:14},
+    "Himachal Pradesh": {lat:31.1048, lon:77.1734, traffic:300, weather:2, speed:55, previous:8},
+
+    "Maharashtra": {lat:19.0760, lon:72.8777, traffic:800, weather:1, speed:80, previous:30},
+    "Gujarat": {lat:23.0225, lon:72.5714, traffic:620, weather:1, speed:65, previous:15},
+    "Rajasthan": {lat:26.9124, lon:75.7873, traffic:500, weather:0, speed:60, previous:10},
+    "Goa": {lat:15.2993, lon:74.1240, traffic:250, weather:1, speed:55, previous:6},
+
+    "Madhya Pradesh": {lat:23.2599, lon:77.4126, traffic:520, weather:2, speed:65, previous:17},
+    "Chhattisgarh": {lat:21.2787, lon:81.8661, traffic:450, weather:2, speed:60, previous:12},
+
+    "West Bengal": {lat:22.5726, lon:88.3639, traffic:700, weather:3, speed:60, previous:22},
+    "Odisha": {lat:20.9517, lon:85.0985, traffic:480, weather:2, speed:58, previous:13},
+    "Bihar": {lat:25.0961, lon:85.3131, traffic:640, weather:2, speed:62, previous:19},
+    "Jharkhand": {lat:23.6102, lon:85.2799, traffic:460, weather:1, speed:59, previous:11},
+
+    "Assam": {lat:26.2006, lon:92.9376, traffic:390, weather:3, speed:55, previous:9},
+    "Arunachal Pradesh": {lat:28.2180, lon:94.7278, traffic:200, weather:2, speed:50, previous:5},
+    "Meghalaya": {lat:25.4670, lon:91.3662, traffic:180, weather:3, speed:48, previous:4},
+    "Manipur": {lat:24.6637, lon:93.9063, traffic:210, weather:2, speed:52, previous:6},
+    "Mizoram": {lat:23.1645, lon:92.9376, traffic:160, weather:2, speed:45, previous:3},
+    "Nagaland": {lat:26.1584, lon:94.5624, traffic:190, weather:2, speed:50, previous:4},
+    "Tripura": {lat:23.9408, lon:91.9882, traffic:220, weather:2, speed:53, previous:7},
+    "Sikkim": {lat:27.5330, lon:88.5122, traffic:140, weather:3, speed:45, previous:2}
+
+};
+
+function predictSeverity(){
+
+    var state = document.getElementById("stateDropdown").value;
+    if(!state) return;
+
+    var data = stateData[state];
+
+    map.setView([data.lat, data.lon],7);
+
+    // 🧠 AI Weighted Severity Score (RandomForest-like logic)
+    var score = (data.traffic*0.01) + (data.weather*1.5) + (data.speed*0.03) + (data.previous*0.2);
+
+    var severity="";
+    var cssClass="";
+
+    if(score<5){severity="Low Risk"; cssClass="low";}
+    else if(score<10){severity="Medium Risk"; cssClass="medium";}
+    else if(score<15){severity="High Risk"; cssClass="high";}
+    else{severity="Critical Risk"; cssClass="critical";}
+
+    // Update UI
+    document.getElementById("riskTitle").innerText = severity + " • " + state;
+    document.getElementById("locationName").innerText = state + " Major Junction";
+    document.getElementById("riskScore").innerText = score.toFixed(2)+" / 20";
+    document.getElementById("severityIndex").innerText = (score/2).toFixed(2);
+
+    document.getElementById("totalAccidents").innerText = data.previous*3;
+    document.getElementById("fatalAccidents").innerText = Math.floor(data.previous*0.3);
+
+    var box=document.getElementById("predictionBox");
+    box.style.display="block";
+    box.className="prediction-box "+cssClass;
+    box.innerHTML="<b>AI Prediction:</b> "+severity+"<br>Probability: "+Math.min(score*6,100).toFixed(1)+"%";
+
+    // Recommendations
+    var rec=document.getElementById("recommendations");
+    rec.innerHTML="";
+    if(severity=="Critical Risk"){
+        rec.innerHTML="<li>Install AI surveillance cameras</li><li>Reduce speed limit</li><li>Deploy traffic police</li>";
+    }else if(severity=="High Risk"){
+        rec.innerHTML="<li>Improve signal timing</li><li>Install warning boards</li>";
+    }else{
+        rec.innerHTML="<li>Regular monitoring recommended</li>";
+    }
+}
+
+{% if result %}
+
+    var severity = "{{ result }}";
+    var confidence = "{{ confidence }}";
+
+    var color = "green";
+
+    if(severity == "Fatal") color = "red";
+    else if(severity == "Serious") color = "orange";
+    else if(severity == "Minor") color = "yellow";
+
+    L.circleMarker([20.5937, 78.9629], {
+        radius: 14,
+        fillColor: color,
+        color: "#000",
+        weight: 1,
+        opacity: 1,
+        fillOpacity: 0.8
+    }).addTo(map)
+    .bindPopup(
+        "<b>Prediction Result</b><br>" +
+        "Severity: " + severity + "<br>" +
+        "Confidence: " + confidence + "%"
+    ).openPopup();
+
+{% endif %}
+
+</script>
+
+</body>
+</html>
